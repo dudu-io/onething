@@ -9,6 +9,9 @@ const ROOT = path.join(__dirname, '..', '..');
 const OUT = path.join(os.tmpdir(), 'nudge-e2e'); // 스크린샷, 앱 로그, 임시 userData
 fs.mkdirSync(OUT, { recursive: true });
 const ELECTRON = require('electron'); // electron 패키지는 실행 파일 경로를 내보낸다
+// 설치 전 빌드 결과(dist/win-unpacked/Nudge.exe)를 시험하려면 NUDGE_EXE에 그 경로를 준다.
+const EXE = process.env.NUDGE_EXE;
+const appCommand = (...flags) => (EXE ? [EXE, flags] : [ELECTRON, ['.', ...flags]]);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,8 +67,8 @@ async function waitFor(fn, ms = 15000) {
 // 렌더러(page)와 메인(main)에 각각 붙는다. userData를 따로 쓰니 내 실제 데이터는 건드리지 않는다.
 async function launch({ userData, port = 9333, inspect = 9334 }) {
   const log = fs.openSync(path.join(OUT, `app-${port}.log`), 'w');
-  const proc = spawn(ELECTRON, ['.', `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`, `--inspect=${inspect}`],
-    { cwd: ROOT, stdio: ['ignore', log, log] });
+  const [cmd, args] = appCommand(`--user-data-dir=${userData}`, `--remote-debugging-port=${port}`, `--inspect=${inspect}`);
+  const proc = spawn(cmd, args, { cwd: ROOT, stdio: ['ignore', log, log] });
   const list = (p) => fetch(`http://127.0.0.1:${p}/json`).then((r) => r.json());
   const pageT = await waitFor(async () => (await list(port)).find((t) => t.type === 'page' && t.url.includes('index.html')));
   const mainT = await waitFor(async () => (await list(inspect))[0]);
@@ -83,4 +86,4 @@ async function launch({ userData, port = 9333, inspect = 9334 }) {
 // 메인 프로세스에서 electron 모듈을 꺼내는 식
 const EL = "process.mainModule.require('electron')";
 
-module.exports = { ROOT, OUT, ELECTRON, sleep, evalIn, shot, waitFor, launch, EL };
+module.exports = { ROOT, OUT, appCommand, sleep, evalIn, shot, waitFor, launch, EL };

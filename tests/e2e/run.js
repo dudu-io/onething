@@ -1,8 +1,9 @@
 // 실제 Electron 창으로 끝까지 확인한다.
 //   npm run test:e2e         빠른 검사 (약 40초)
 //   npm run test:e2e:slow    2분 알림을 실제로 기다리는 검사까지 (약 3분)
+//   NUDGE_EXE=dist/win-unpacked/Nudge.exe npm run test:e2e   빌드한 exe로 같은 검사를 돌린다
 // 주의: 창이 뜨고 알림이 오고, Ctrl+Shift+N 키 입력을 실제로 보낸다. Windows 전용이다.
-const { ROOT, OUT, ELECTRON, sleep, evalIn, shot, launch, EL } = require('./lib');
+const { ROOT, OUT, appCommand, sleep, evalIn, shot, launch, EL } = require('./lib');
 const { execSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -24,14 +25,31 @@ const minutesOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes
   const userData = path.join(OUT, 'userdata');
   fs.rmSync(userData, { recursive: true, force: true });
 
+  // 앱은 하루를 9~22시로 보니까, 그 밖의 시각에 돌리면 할 일이 전부 내일로 가서 결과가 달라진다.
+  // 그럴 땐 화면 시계만 오늘 14:00으로 옮겨서 검사한다(실제 컴퓨터 시계는 그대로).
+  const real = new Date();
+  const hour = real.getHours() + real.getMinutes() / 60;
+  const offset = hour >= 9 && hour <= 19.5 ? 0 : new Date(real.getFullYear(), real.getMonth(), real.getDate(), 14, 0).getTime() - real.getTime();
+  if (offset) console.log('지금은 9~19:30 밖이라 앱의 시계를 14:00으로 옮겨서 검사해요.\n');
+
   // 가짜 캘린더 서버: 지금 진행 중인 일정 하나, 70분 뒤 일정 하나 (서로 안 겹침)
-  const now = Date.now();
+  const now = Date.now() + offset;
   const feed = `BEGIN:VCALENDAR\r\n${calEvent('회의-곧', now + 70 * 60000, 60)}${calEvent('세미나-진행중', now - 10 * 60000, 60)}END:VCALENDAR`;
   const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/calendar'); r.end(feed); });
   await new Promise((r) => srv.listen(8099, '127.0.0.1', r));
 
   const app = await launch({ userData });
   const { page, main } = app;
+  if (offset) {
+    await evalIn(page, `(() => {
+      const Real = Date; const off = ${offset};
+      globalThis.Date = class extends Real {
+        constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); }
+        static now() { return Real.now() + off; }
+      };
+      render(); return 1;
+    })()`);
+  }
   const click = (txt) => evalIn(page, `(() => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(txt)}); if (b) b.click(); return !!b; })()`);
   const has = (txt) => evalIn(page, `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === ${JSON.stringify(txt)})`);
   const notes = async () => JSON.parse(await evalIn(main, 'JSON.stringify(globalThis.__notes)'));
@@ -181,7 +199,8 @@ const minutesOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes
     check('Ctrl+Shift+N → 창이 나타나고 메모 칸에 포커스', (await visible()) && focusId === 'memo', `visible=${await visible()} focus=${focusId}`);
     await evalIn(page, "document.getElementById('close').click(); 1");
     await sleep(300);
-    const second = spawn(ELECTRON, ['.', `--user-data-dir=${userData}`], { cwd: ROOT, stdio: 'ignore' });
+    const [cmd2, args2] = appCommand(`--user-data-dir=${userData}`);
+    const second = spawn(cmd2, args2, { cwd: ROOT, stdio: 'ignore' });
     const exited = await Promise.race([new Promise((r) => second.on('exit', () => r(true))), sleep(15000).then(() => false)]);
     if (!exited) { try { execSync(`taskkill /PID ${second.pid} /T /F`, { stdio: 'ignore' }); } catch {} }
     await sleep(500);

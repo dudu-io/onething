@@ -26,7 +26,17 @@
 - **이번 주 리포트**: 지난 7일에 끝낸 일, 미룬 일, 이유 순위, 잘 끝낸 시간대를 보여줘요. "AI 한마디"를 누르면 제미나이가 3줄로 풀어줘요.
 - **트레이와 단축키**: ✕는 종료가 아니라 트레이로 숨기기예요. `Ctrl+Shift+N`을 누르면 어느 창에서든 메모 칸이 열려요.
 
-## 실행
+## 설치 (Windows)
+
+[Releases](https://github.com/dudu-io/onething/releases)에서 `Nudge-Setup-*.exe`를 받아 실행하면 돼요.
+
+코드 서명이 없어서 Windows SmartScreen이 "알 수 없는 게시자" 경고를 띄울 수 있어요. **추가 정보 → 실행**으로 넘어가면 돼요. 받은 파일이 맞는지는 릴리스 설명에 적힌 SHA-256과 비교해 볼 수 있어요.
+
+```powershell
+Get-FileHash .\Nudge-Setup-0.1.0.exe -Algorithm SHA256
+```
+
+## 소스로 실행
 
 [Node.js](https://nodejs.org)가 필요해요.
 
@@ -68,7 +78,8 @@ Windows에서 만들고 확인했어요. macOS와 Linux에서는 돌려 보지 �
 ## 알려진 한계
 
 - 캘린더의 시간대(`TZID`)는 무시하고 내 컴퓨터 시간대로 봐요. 월간, 연간 반복 일정은 첫 날에만 나오고, 종일 일정은 가져오지 않아요.
-- 설치 파일(.exe)은 아직 없어요. "로그인 시 자동 실행"은 패키징한 앱에서만 트레이 메뉴에 나타나요.
+- 설치 파일에 코드 서명이 없어요. "로그인 시 자동 실행"은 설치한 앱에서만 트레이 메뉴에 나타나요.
+- 개발 모드(`npm start`)와 설치한 앱은 같은 데이터를 써요.
 - Windows 11은 새 트레이 아이콘을 `^` 숨김 영역에 둘 수 있어요.
 - 알림 기록은 메모리에만 있어서, 앱을 다시 켜면 현재 할 일을 한 번 더 알려요.
 
@@ -79,6 +90,9 @@ npm test               # 단위 + 화면 로직 + IPC (Electron 없이, 몇 초)
 npm run test:e2e       # 실제 Electron 창으로 확인 (Windows 전용, 약 40초)
 npm run test:e2e:slow  # 2분 알림까지 실제로 기다리는 검사 포함 (약 3분)
 ```
+
+설치 파일은 `npm run dist`로 만들어요(`dist/`에 생겨요). 빌드한 exe로 같은 e2e를 돌리려면 `NUDGE_EXE=dist/win-unpacked/Nudge.exe npm run test:e2e`예요. 아이콘은 `node build/make-icon.js`로 다시 그릴 수 있어요.
+일부 Windows PC에서는 `AppData\Local`이 암호화로 표시돼 있어 빌드 캐시 복사가 실패해요. 그럴 땐 `ELECTRON_BUILDER_CACHE` 환경변수를 암호화되지 않은 폴더로 지정하세요.
 
 e2e는 창이 뜨고 알림이 오고 `Ctrl+Shift+N` 키 입력을 실제로 보내요. 내 데이터는 건드리지 않고 임시 폴더의 별도 프로필을 써요. Node 22 이상이 필요해요.
 
