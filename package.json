@@ -1,0 +1,15 @@
+{
+  "name": "nudge",
+  "version": "0.1.0",
+  "description": "계획은 내가 짤게, 너는 시작만 해",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/unit.js && node tests/ui.js && node tests/ipc.js",
+    "test:e2e": "node tests/e2e/run.js",
+    "test:e2e:slow": "node tests/e2e/run.js slow"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}
