@@ -2,6 +2,7 @@
   "name": "nudge",
   "version": "0.1.0",
   "description": "계획은 내가 짤게, 너는 시작만 해",
+  "license": "MIT",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

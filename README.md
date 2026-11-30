@@ -92,3 +92,7 @@ tests/         unit · ui · ipc · e2e
 ```
 
 `scheduler.js`는 DOM이나 Electron을 쓰지 않아서 `require`로 바로 테스트돼요.
+
+## 라이선스
+
+[MIT](LICENSE)
