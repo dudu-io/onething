@@ -26,6 +26,16 @@
 - **이번 주 리포트**: 지난 7일에 끝낸 일, 미룬 일, 이유 순위, 잘 끝낸 시간대를 보여줘요. "AI 한마디"를 누르면 제미나이가 3줄로 풀어줘요.
 - **트레이와 단축키**: ✕는 종료가 아니라 트레이로 숨기기예요. `Ctrl+Shift+N`을 누르면 어느 창에서든 메모 칸이 열려요.
 
+<table>
+  <tr>
+    <td align="center"><img src="docs/energy-low.png" width="240" alt="컨디션을 낮음으로 바꾸면 중요한 6개만 오늘에 남은 화면"><br><sub>컨디션 낮음: 중요한 것만 오늘에 남아요</sub></td>
+    <td align="center"><img src="docs/reason.png" width="240" alt="세 번 미룬 일에 이유를 묻는 화면"><br><sub>세 번 미루면 이유를 물어요</sub></td>
+    <td align="center"><img src="docs/report.png" width="240" alt="이번 주 리포트 화면"><br><sub>이번 주 리포트</sub></td>
+  </tr>
+</table>
+
+위 화면은 샘플 데이터로 찍은 거예요.
+
 ## 설치 (Windows)
 
 [Releases](https://github.com/dudu-io/onething/releases)에서 `Nudge-Setup-*.exe`를 받아 실행하면 돼요.
