@@ -92,7 +92,7 @@ else {
       height: 600,
       frame: false,
       alwaysOnTop: true,
-      backgroundColor: '#16181d',
+      backgroundColor: '#EEEEEF',
       webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
     });
     win.loadFile('index.html');

@@ -112,6 +112,8 @@ preload.js     렌더러에 노출하는 안전한 API
 index.html     화면
 app.js         화면 로직: 상태, 카드, 알림 판단, 리포트
 scheduler.js   순수 함수: 배치, 시간 보정, 마감 역산, iCal 파서, 리포트 집계
+assets/        시작 버튼의 얼굴 노브 (SVG)
+fonts/         Quicksand, Gowun Dodum (SIL OFL 1.1, 라이선스 파일 포함)
 tests/         unit · ui · ipc · e2e
 ```
 
