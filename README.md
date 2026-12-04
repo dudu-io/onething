@@ -28,7 +28,7 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/energy-low.png" width="240" alt="컨디션을 낮음으로 바꾸면 중요한 6개만 오늘에 남은 화면"><br><sub>컨디션 낮음: 중요한 것만 오늘에 남아요</sub></td>
+    <td align="center"><img src="docs/energy-low.png" width="240" alt="컨디션을 낮음으로 바꾸면 중요한 3개만 오늘에 남은 화면"><br><sub>컨디션 낮음: 중요한 것만 오늘에 남아요</sub></td>
     <td align="center"><img src="docs/reason.png" width="240" alt="세 번 미룬 일에 이유를 묻는 화면"><br><sub>세 번 미루면 이유를 물어요</sub></td>
     <td align="center"><img src="docs/report.png" width="240" alt="이번 주 리포트 화면"><br><sub>이번 주 리포트</sub></td>
   </tr>
@@ -112,6 +112,8 @@ preload.js     렌더러에 노출하는 안전한 API
 index.html     화면
 app.js         화면 로직: 상태, 카드, 알림 판단, 리포트
 scheduler.js   순수 함수: 배치, 시간 보정, 마감 역산, iCal 파서, 리포트 집계
+assets/        시작 버튼의 얼굴 노브 (SVG)
+fonts/         Quicksand, Gowun Dodum (SIL OFL 1.1, 라이선스 파일 포함)
 tests/         unit · ui · ipc · e2e
 ```
 

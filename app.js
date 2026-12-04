@@ -89,14 +89,16 @@ function render() {
   main.replaceChildren();
 
   const taskPct = todays.length ? Math.round((done.length / todays.length) * 100) : 0;
-  main.append(h('div', { className: 'clock' }, hhmm(Date.now())),
-    h('div', { className: 'bars' }, h('div', { className: 'bar' }, `할 일 ${taskPct}%`,
-      h('div', { className: 'track' }, h('div', { className: 'fill', style: `width:${taskPct}%` })))));
-
-  main.append(h('div', { className: 'row', style: 'margin-bottom:12px;align-items:center' },
-    h('span', { className: 'sum', style: 'margin:0 4px 0 0' }, '컨디션'),
-    ...[['low', '낮음'], ['mid', '보통'], ['high', '높음']].map(([k, label]) =>
-      h('button', { className: k === energy() ? 'btn main' : 'btn', onclick: () => setEnergy(k) }, label))));
+  const now = new Date();
+  const date = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${'일월화수목금토'[now.getDay()]}`;
+  main.append(h('div', { className: 'top' },
+    h('div', { className: 'card clockcard' },
+      h('div', { className: 'screen' }, h('div', { className: 'clock' }, hhmm(Date.now())), h('div', { className: 'date' }, date)),
+      h('div', { className: 'chips' }, ...[['low', '낮음'], ['mid', '보통'], ['high', '높음']].map(([k, label]) =>
+        h('button', { className: k === energy() ? 'chip on' : 'chip', onclick: () => setEnergy(k) }, label)))),
+    h('div', { className: 'card ringcard' },
+      h('div', { className: 'ring', style: `--p:${taskPct}` }, h('span', {}, `${taskPct}%`)),
+      h('div', { className: 'sum' }, `오늘 ${done.length}/${todays.length} 했어`))));
 
   const cur = placed[0];
   notifyCurrent(cur);
@@ -113,7 +115,6 @@ function render() {
       t.icsKey ? '' : h('button', { onclick: () => (t.goalId ? removeGoal(t.goalId) : remove(t.id)), title: t.goalId ? '목표 삭제' : '안 해도 돼' }, '✕')))));
   }
 
-  if (todays.length) main.append(h('div', { className: 'sum' }, `오늘 ${todays.length}개 중 ${done.length}개 했어`));
   if (done.length) main.append(h('ul', {}, ...done.map((t) => h('li', { className: 'done' }, h('span', { className: 'n' }, t.title)))));
   if (state.goals.length) {
     main.append(h('div', { className: 'sum' }, '마감'), h('ul', {}, ...state.goals.map((g) => {
@@ -126,13 +127,17 @@ function render() {
 }
 
 function nowCard(cur) {
-  const start = cur.startedAt ? ` · ${hhmm(cur.startedAt)}에 시작함` : '';
-  const card = h('div', { className: 'now' },
-    h('div', { className: 'time' }, `지금 이거 하나만 · ${fmt(cur.start)}부터 ${cur.min}분${start}`),
+  // 태그 옆 자리가 좁아서 한 줄에 하나만 쓴다.
+  const when = cur.startedAt ? `${hhmm(cur.startedAt)}에 시작함` : `${fmt(cur.start)}부터 ${cur.min}분`;
+  // 글 영역(screen)과 버튼 줄(row)을 나눈다. 버튼 줄이 카드의 마지막 자식이어야 한다(tests/ui.js가 그렇게 찾는다).
+  const screen = h('div', { className: 'screen' },
+    h('div', { className: 'time' }, h('span', { className: 'tag' }, '지금 이거 하나만'), h('span', {}, when)),
     h('div', { className: 'title' }, cur.title),
     h('div', { className: 'first' }, `2분만: ${cur.first}`));
+  const card = h('div', { className: 'now' }, screen);
   if (asking === cur.id) {
-    card.append(h('div', { className: 'note' }, '벌써 세 번째야. 왜 안 하게 돼?'), h('div', { className: 'row wrap' },
+    screen.append(h('div', { className: 'note' }, '벌써 세 번째야. 왜 안 하게 돼?'));
+    card.append(h('div', { className: 'row wrap' },
       h('button', { className: 'btn', onclick: () => fix(cur, 'vague') }, '막연해서'),
       h('button', { className: 'btn', onclick: () => fix(cur, 'lazy') }, '하기 싫어서'),
       h('button', { className: 'btn', onclick: () => fix(cur, 'busy') }, '시간이 없어서'),
@@ -142,14 +147,15 @@ function nowCard(cur) {
   // cur는 배치용 복사본이라서 값을 바꿀 땐 task(id)로 원본을 쓴다. 캘린더 일정엔 2분 규칙을 안 쓴다.
   const trial = cur.startedAt && !cur.twoDone && !cur.icsKey;
   if (trial && Date.now() - cur.startedAt >= TWO) {
-    card.append(h('div', { className: 'note' }, '2분 지났어. 시작한 것만으로 이미 이긴 거야.'), h('div', { className: 'row' },
+    screen.append(h('div', { className: 'note' }, '2분 지났어. 시작한 것만으로 이미 이긴 거야.'));
+    card.append(h('div', { className: 'row' },
       h('button', { className: 'btn main', onclick: () => { task(cur.id).twoDone = true; render(); } }, '이어서 할래'),
       h('button', { className: 'btn', onclick: () => stopHere(cur.id) }, '여기까지')));
     return card;
   }
-  if (trial) card.append(h('div', { className: 'note' }, `${hhmm(cur.startedAt + TWO)}까지만 해보자`));
+  if (trial) screen.append(h('div', { className: 'note' }, `${hhmm(cur.startedAt + TWO)}까지만 해보자`));
   card.append(h('div', { className: 'row' },
-    cur.startedAt ? '' : h('button', { className: 'btn', onclick: () => begin(cur.id) }, '시작'),
+    cur.startedAt ? '' : h('button', { className: 'btn go', onclick: () => begin(cur.id) }, '시작'),
     h('button', { className: 'btn main', onclick: () => finish(cur.id) }, '했어'),
     // 캘린더 일정은 여기서 미루거나 지울 수 없다(다음 동기화에 다시 생긴다). 캘린더에서 바꾼다.
     cur.icsKey ? '' : h('button', { className: 'btn', onclick: () => postpone(cur.id) }, '미룰래')));
@@ -316,6 +322,16 @@ $('key-test').onclick = async () => {
   }
 };
 $('close').onclick = () => window.nudge.hide();
+// 아래 알약을 누르면 그 패널만 펼친다. 패널은 <details>라서 열림 여부는 d.open이다.
+const PANELS = [['p-goal', 'd-goal'], ['p-ics', 'd-ics'], ['p-rep', 'rep'], ['p-key', 'd-key']];
+PANELS.forEach(([pill, panel]) => {
+  $(pill).onclick = () => {
+    const open = !$(panel).open;
+    PANELS.forEach(([p, d]) => { $(d).open = false; $(p).setAttribute('aria-expanded', 'false'); });
+    $(panel).open = open;
+    $(pill).setAttribute('aria-expanded', String(open));
+  };
+});
 $('go').onclick = add;
 $('g-add').onclick = addGoal;
 $('memo').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); add(); } };

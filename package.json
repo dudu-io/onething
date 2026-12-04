@@ -16,7 +16,7 @@
   "build": {
     "appId": "com.nudge.app",
     "productName": "Nudge",
-    "files": ["main.js", "preload.js", "index.html", "app.js", "scheduler.js"],
+    "files": ["main.js", "preload.js", "index.html", "app.js", "scheduler.js", "assets/**", "fonts/**"],
     "directories": { "buildResources": "build", "output": "dist" },
     "win": { "target": ["nsis"], "icon": "build/icon.png" },
     "nsis": { "oneClick": true, "perMachine": false }
