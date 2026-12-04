@@ -28,7 +28,7 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/energy-low.png" width="240" alt="컨디션을 낮음으로 바꾸면 중요한 6개만 오늘에 남은 화면"><br><sub>컨디션 낮음: 중요한 것만 오늘에 남아요</sub></td>
+    <td align="center"><img src="docs/energy-low.png" width="240" alt="컨디션을 낮음으로 바꾸면 중요한 3개만 오늘에 남은 화면"><br><sub>컨디션 낮음: 중요한 것만 오늘에 남아요</sub></td>
     <td align="center"><img src="docs/reason.png" width="240" alt="세 번 미룬 일에 이유를 묻는 화면"><br><sub>세 번 미루면 이유를 물어요</sub></td>
     <td align="center"><img src="docs/report.png" width="240" alt="이번 주 리포트 화면"><br><sub>이번 주 리포트</sub></td>
   </tr>
