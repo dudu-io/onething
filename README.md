@@ -43,7 +43,7 @@
 코드 서명이 없어서 Windows SmartScreen이 "알 수 없는 게시자" 경고를 띄울 수 있어요. **추가 정보 → 실행**으로 넘어가면 돼요. 받은 파일이 맞는지는 릴리스 설명에 적힌 SHA-256과 비교해 볼 수 있어요.
 
 ```powershell
-Get-FileHash .\Nudge-Setup-0.1.0.exe -Algorithm SHA256
+Get-FileHash .\Nudge-Setup-0.1.1.exe -Algorithm SHA256
 ```
 
 ## 소스로 실행
