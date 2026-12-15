@@ -26,7 +26,7 @@ function boot() {
     feed: '',
     fetchIcs: async () => nudge.feed,
     notify: (t, b) => nudge.notes.push([t, b]),
-    onCapture() {}, hide() {},
+    onCapture() {}, hide() {}, minimize() {},
     plan: async () => [],
     say: async () => '',
   };
@@ -96,6 +96,33 @@ const cases = {
     push(t, task('회의', { icsKey: 'k|d', fixed: '12:30', min: 60, startedAt: 1 })); // 오래전에 시작한 걸로 표시
     const card = t.run("nowCard({ ...task('회의'), start: 750 })");
     assert.deepStrictEqual(buttons(card).filter(Boolean), ['했어']);
+  },
+
+  async '잘못 누른 "했어"는 되돌리기로 원래대로 돌아온다'(t) {
+    push(t, task('A'), task('B'));
+    t.run("task('A').startedAt = Date.now() - 20 * 60000"); // 가짜 시계 기준으로 20분 전
+    t.run("state.goals.push({ id: 'g1', title: 'G', due: '2026-12-10', totalMin: 600, doneMin: 100 }); task('B').goalId = 'g1'");
+    // 마감 몫(B)은 그릴 때마다 시간이 다시 정해져서, 되돌리기가 건드리는 것만 본다.
+    const snapshot = () => t.plain("({ A: task('A'), B: { done: task('B').done }, doneMin: state.goals[0].doneMin, history: state.history, log: state.log })");
+    const before = snapshot();
+
+    t.run("finish('A')");
+    assert.strictEqual(t.run("task('A').done"), true);
+    assert.strictEqual(t.run('state.history.length'), 1);
+    assert.ok(t.run('notice').includes('A'), t.run('notice'));
+    assert.ok(t.run('undo && notice === undo.text'));
+
+    t.run('undoFinish()');
+    assert.deepStrictEqual(snapshot(), before);
+    assert.strictEqual(t.run('notice'), '');
+
+    t.run("finish('B')"); // 마감 몫을 끝냈다면 쌓인 시간도 원래대로
+    assert.ok(t.run('state.goals[0].doneMin') > 100);
+    t.run('undoFinish()');
+    assert.deepStrictEqual(snapshot(), before);
+
+    t.run("finish('A'); notice = '다른 알림'"); // 다른 일이 생기면 버튼은 사라진다
+    assert.ok(!t.run('undo && notice === undo.text'));
   },
 
   async '컨디션을 바꿔도 되돌릴 수 있다 (남은 600분)'(t) {

@@ -105,7 +105,7 @@ function render() {
   if (cur) main.append(nowCard(cur));
   else if (todays.length) main.append(h('div', { className: 'now' }, h('div', { className: 'title' }, '오늘 할 건 다 했어')));
 
-  if (notice) main.append(h('div', { className: 'note' }, notice));
+  if (notice) main.append(h('div', { className: 'note' }, notice, undo && notice === undo.text ? h('button', { className: 'undo', onclick: undoFinish }, '되돌리기') : ''));
 
   const rest = placed.slice(1);
   if (rest.length) {
@@ -189,16 +189,33 @@ function stopHere(id) {
   render();
 }
 
+// 잘못 눌러 "했어"로 넘긴 걸 되돌리려고, 누르기 직전 상태를 들고 있는다. 알림 문구가 그대로인 동안만 버튼이 보인다.
+let undo = null;
 function finish(id) {
   const t = task(id);
+  const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
+  const snap = { id, t: { ...t }, goal, doneMin: goal && goal.doneMin, history: state.history, log: state.log };
   t.done = true;
   log('done', t);
   // 시작 버튼을 눌렀을 때만 실제 걸린 시간을 기록한다. 켜 둔 채 잊은 경우(8시간 초과)는 버린다.
   const spent = t.startedAt ? Math.round((Date.now() - t.startedAt) / 60000) : 0;
   const actual = spent >= 1 && spent <= 480 ? spent : 0;
-  const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
   if (goal) goal.doneMin += actual || t.min;
   else if (actual && !t.icsKey) state.history = [...state.history, { title: t.title, est: t.est0 || t.min, actual }].slice(-50);
+  notice = `"${t.title}" 했어로 처리했어`;
+  undo = { ...snap, text: notice };
+  render();
+}
+
+function undoFinish() {
+  const u = undo;
+  const t = u && task(u.id);
+  if (!t) return;
+  Object.assign(t, u.t);
+  if (u.goal) u.goal.doneMin = u.doneMin;
+  state.history = u.history;
+  state.log = u.log;
+  undo = null;
   notice = '';
   render();
 }
@@ -322,6 +339,7 @@ $('key-test').onclick = async () => {
   }
 };
 $('close').onclick = () => window.nudge.hide();
+$('min').onclick = () => window.nudge.minimize();
 // 아래 알약을 누르면 그 패널만 펼친다. 패널은 <details>라서 열림 여부는 d.open이다.
 const PANELS = [['p-goal', 'd-goal'], ['p-ics', 'd-ics'], ['p-rep', 'rep'], ['p-key', 'd-key']];
 PANELS.forEach(([pill, panel]) => {
