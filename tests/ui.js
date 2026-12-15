@@ -26,7 +26,7 @@ function boot() {
     feed: '',
     fetchIcs: async () => nudge.feed,
     notify: (t, b) => nudge.notes.push([t, b]),
-    onCapture() {}, hide() {},
+    onCapture() {}, hide() {}, minimize() {},
     plan: async () => [],
     say: async () => '',
   };

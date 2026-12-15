@@ -1,7 +1,8 @@
 const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, globalShortcut, nativeImage } = require('electron');
 const path = require('path');
 
-const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent';
+const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']; // 앞에서부터 시도
 
 const PROMPT = (text) => `아래 메모에서 할 일을 뽑아 JSON 배열로 돌려줘.
 - title: 할 일 이름 (시각 표현은 빼고)
@@ -28,11 +29,16 @@ const SCHEMA = {
 
 // 렌더러는 CORS 때문에 직접 못 부르므로 메인에서 호출한다. 검증은 렌더러(normalize)가 한다.
 async function gemini(key, text, generationConfig) {
-  const res = await fetch(GEMINI, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig }),
-  });
+  // 모델은 구글이 거두거나, 새 계정에는 열어 주지 않기도 한다(404). 그러면 다음 모델로 넘어간다.
+  let res;
+  for (const model of MODELS) {
+    res = await fetch(`${GEMINI}/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig }),
+    });
+    if (res.status !== 404) break;
+  }
   if (!res.ok) throw new Error(`Gemini ${res.status}`);
   const json = await res.json();
   return json.candidates[0].content.parts[0].text;
@@ -55,7 +61,7 @@ let win;
 let tray; // 지역 변수로 두면 GC되어 트레이 아이콘이 사라진다.
 let quitting = false;
 
-const show = () => { win.show(); win.focus(); };
+const show = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
 
 // 트레이 아이콘은 파일 없이 코드로 그린다(파란 원). Windows 비트맵은 BGRA.
 function trayIcon() {
@@ -78,6 +84,7 @@ ipcMain.on('notify', (_e, { title, body }) => {
 
 // 렌더러의 window.close()는 창을 닫는 게 아니라 부숴서 앱이 통째로 끝난다. 숨기기는 메인에서 한다.
 ipcMain.on('hide', () => win && win.hide());
+ipcMain.on('minimize', () => win && win.minimize()); // 작업 표시줄로 내린다(트레이로 숨기는 ✕와 다름)
 
 // 두 번째 실행은 새 창을 만들지 않고 기존 창을 연다.
 if (!app.requestSingleInstanceLock()) app.quit();

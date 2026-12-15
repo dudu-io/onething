@@ -322,6 +322,7 @@ $('key-test').onclick = async () => {
   }
 };
 $('close').onclick = () => window.nudge.hide();
+$('min').onclick = () => window.nudge.minimize();
 // 아래 알약을 누르면 그 패널만 펼친다. 패널은 <details>라서 열림 여부는 d.open이다.
 const PANELS = [['p-goal', 'd-goal'], ['p-ics', 'd-ics'], ['p-rep', 'rep'], ['p-key', 'd-key']];
 PANELS.forEach(([pill, panel]) => {
