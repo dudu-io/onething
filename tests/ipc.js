@@ -3,8 +3,11 @@ const Module = require('module');
 const path = require('path');
 const http = require('http');
 const assert = require('assert');
+const os = require('os');
+const fs = require('fs');
 
 const handlers = {};
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-'));
 const shown = [];
 class FakeNotification {
   static isSupported() { return true; }
@@ -13,7 +16,8 @@ class FakeNotification {
   show() { shown.push(this.opts); }
 }
 const fakeElectron = {
-  app: { requestSingleInstanceLock: () => true, on() {}, whenReady: () => new Promise(() => {}) },
+  app: { requestSingleInstanceLock: () => true, on() {}, whenReady: () => new Promise(() => {}), getPath: () => userData },
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('ENC:' + s), decryptString: (b) => String(b).slice(4) },
   BrowserWindow: class {}, Tray: class {}, Menu: {}, globalShortcut: {}, nativeImage: {},
   Notification: FakeNotification,
   ipcMain: { handle: (n, f) => { handlers[n] = f; }, on: (n, f) => { handlers[n] = f; } },
@@ -25,15 +29,16 @@ require(path.join(__dirname, '..', 'main.js'));
 const calls = [];
 let reply = '[]';
 let ok = true;
+let body = null; // null이면 reply를 감싼 정상 응답
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, opt) => {
   if (String(url).startsWith('http://127.0.0.1')) return realFetch(url, opt); // 캘린더 시험용 로컬 서버
-  calls.push({ url, headers: opt.headers, body: JSON.parse(opt.body) });
-  return { ok, status: 429, json: async () => ({ candidates: [{ content: { parts: [{ text: reply }] } }] }) };
+  calls.push({ url, headers: opt.headers, body: JSON.parse(opt.body), signal: opt.signal });
+  return { ok, status: 429, json: async () => body || { candidates: [{ content: { parts: [{ text: reply }] } }] } };
 };
 
 (async () => {
-  assert.deepStrictEqual(Object.keys(handlers).sort(), ['hide', 'ics', 'notify', 'plan', 'say']);
+  assert.deepStrictEqual(Object.keys(handlers).sort(), ['hide', 'ics', 'key:load', 'key:save', 'notify', 'plan', 'say']);
 
   // plan: JSON 형식으로 요청하고 결과를 파싱한다. 키는 헤더로만 간다.
   reply = '[{"title":"자소서"}]';
@@ -48,6 +53,20 @@ globalThis.fetch = async (url, opt) => {
   assert.deepStrictEqual(calls[1].body.generationConfig, {});
   assert.strictEqual(calls[1].body.contents[0].parts[0].text.length, 4000);
   assert.ok(!String(calls[1].url).includes('K2'));
+
+  // 멈춘 요청은 시간 제한으로 끊는다. 안전 필터로 빈 응답이 오면 알아볼 수 있는 에러.
+  assert.ok(calls[0].signal instanceof AbortSignal);
+  body = { candidates: [], promptFeedback: { blockReason: 'SAFETY' } };
+  await assert.rejects(handlers.plan(null, { text: 'x', key: 'K' }), /응답 없음 \(SAFETY\)/);
+  body = null;
+
+  // key: 암호화해서 파일로 두고, 빈 키는 파일을 지운다. 평문은 디스크에 없다.
+  assert.strictEqual(await handlers['key:load'](), '');
+  assert.strictEqual(await handlers['key:save'](null, ' K9 '), true);
+  assert.ok(String(fs.readFileSync(path.join(userData, 'gemini.key'))).startsWith('ENC:'));
+  assert.strictEqual(await handlers['key:load'](), 'K9');
+  await handlers['key:save'](null, '');
+  assert.strictEqual(await handlers['key:load'](), '');
 
   ok = false;
   await assert.rejects(handlers.say(null, { prompt: 'x', key: 'K' }), /Gemini 429/);
