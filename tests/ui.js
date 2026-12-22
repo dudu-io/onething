@@ -29,11 +29,12 @@ function boot() {
     onCapture() {}, hide() {},
     plan: async () => [],
     say: async () => '',
+    loadKey: async () => '', saveKey: async () => true,
   };
   const ctx = vm.createContext({
     Date: FakeDate, console, setInterval: () => 0, setTimeout: () => 0,
     document: { getElementById: (id) => (els[id] ||= el()), createElement: el },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: { getItem: () => null, setItem(k, v) { this.last = v; } },
     crypto: { randomUUID: () => require('crypto').randomUUID() },
     window: { nudge },
   });
@@ -52,6 +53,20 @@ const push = (t, ...tasks) => t.run(`state.tasks.push(...${JSON.stringify(tasks)
 const buttons = (card) => card.kids[card.kids.length - 1].kids.filter((k) => k && k.kids).map((b) => b.kids[0]);
 
 const cases = {
+  '지난날 끝낸 할 일은 지운다'(t) {
+    push(t, task('old', { done: true, date: '2026-11-27' }), task('today', { done: true }), task('late', { date: '2026-11-27' }));
+    t.run('render()');
+    assert.deepStrictEqual(t.plain('state.tasks.map((x) => x.id + "@" + x.date).sort()'), ['late@2026-11-28', 'today@2026-11-28']);
+  },
+  async '키는 localStorage에 안 남는다'(t) {
+    const saved = [];
+    t.run("$('key').value = ' NEWKEY '");
+    t.nudge.saveKey = async (k) => { saved.push(k); return true; };
+    t.run("$('key').oninput(); save()");
+    assert.deepStrictEqual(saved, ['NEWKEY']);
+    assert.strictEqual(t.run('state.key'), 'NEWKEY');
+    assert.ok(!t.run('localStorage.last').includes('NEWKEY'));
+  },
   async '캘린더 동기화'(t) {
     const titles = () => t.plain('state.tasks.filter((x) => x.icsKey).map((x) => x.title + "@" + x.fixed).sort()');
     t.run("state.ics = 'http://x'");

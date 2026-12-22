@@ -1,6 +1,7 @@
 const KEY = 'nudge.v1';
 const state = Object.assign({ tasks: [], key: '', history: [], goals: [], ics: '', energy: null, log: [] }, JSON.parse(localStorage.getItem(KEY) || '{}'));
-const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+// 키는 메인이 암호화해서 따로 저장한다. 예전 버전이 localStorage에 둔 키는 아래에서 옮긴다.
+const save = () => localStorage.setItem(KEY, JSON.stringify({ ...state, key: undefined }));
 const $ = (id) => document.getElementById(id);
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -67,6 +68,8 @@ function reschedule() {
   const t0 = day(0);
   // 이미 끝난 캘린더 일정은 밀린 일이 아니라서 오늘로 끌어오지 않고 지운다.
   state.tasks = state.tasks.filter((t) => !t.icsKey || t.done || toMin(t.fixed) + t.min > nowMin());
+  // 지난날 끝낸 건 더 쓸 데가 없다(리포트는 log, 시간 보정은 history에 따로 남는다).
+  state.tasks = state.tasks.filter((t) => !t.done || t.date >= t0);
   state.tasks.forEach((t) => { if (!t.done && t.date < t0) t.date = t0; });
   // 오늘 넘쳐서 내일로 보낸 건 매번 다시 따져본다. 컨디션을 올리면 오늘로 돌아온다.
   state.tasks.forEach((t) => { if (!t.done && t.bumped === t0 && t.date > t0) t.date = t0; });
@@ -301,13 +304,21 @@ function addGoal() {
   render();
 }
 
-$('key').value = state.key;
-$('key-status').textContent = state.key ? '키 저장됨 (확인을 눌러 연결 테스트)' : '';
+const storeKey = async () => (await window.nudge.saveKey(state.key)) || Promise.reject(new Error('암호화 저장 불가'));
+const legacyKey = state.key;
+window.nudge.loadKey().then(async (k) => {
+  if (k) state.key = k;
+  else if (legacyKey) await storeKey(); // 예전 평문 키를 암호화 저장소로 옮긴다.
+  save();
+  $('key').value = state.key;
+  $('key-status').textContent = state.key ? '키 저장됨 (확인을 눌러 연결 테스트)' : '';
+}).catch(() => { $('key-status').textContent = '키를 암호화해서 저장하지 못했어, 이번 실행에만 써'; });
 // 입력하는 즉시 저장한다. 붙여넣기 뒤 따로 누를 게 없다.
 $('key').oninput = () => {
   state.key = $('key').value.trim();
-  save();
-  $('key-status').textContent = state.key ? '저장됨' : '키 없음, 규칙형으로만 짜요';
+  const s = $('key-status');
+  storeKey().then(() => { s.textContent = state.key ? '저장됨' : '키 없음, 규칙형으로만 짜요'; },
+    () => { s.textContent = '암호화 저장을 못 해서 이번 실행에만 써'; });
 };
 $('key-test').onclick = async () => {
   const s = $('key-status');
