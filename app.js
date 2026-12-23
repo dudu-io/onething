@@ -1,5 +1,10 @@
 const KEY = 'nudge.v1';
-const state = Object.assign({ tasks: [], key: '', history: [], goals: [], ics: '', energy: null, log: [] }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const raw = localStorage.getItem(KEY) || '{}';
+let saved = {};
+let broken = false;
+// 못 읽는 데이터는 첫 save()가 덮어쓰기 전에 따로 남겨 둔다.
+try { saved = JSON.parse(raw); } catch { broken = true; localStorage.setItem(`${KEY}.broken`, raw); }
+const state = Object.assign({ tasks: [], key: '', history: [], goals: [], ics: '', energy: null, log: [] }, saved);
 // 키는 메인이 암호화해서 따로 저장한다. 예전 버전이 localStorage에 둔 키는 아래에서 옮긴다.
 const save = () => localStorage.setItem(KEY, JSON.stringify({ ...state, key: undefined }));
 const $ = (id) => document.getElementById(id);
@@ -16,7 +21,7 @@ const h = (tag, props = {}, ...kids) => {
   return el;
 };
 
-let notice = '';
+let notice = broken ? '저장된 데이터를 읽지 못해서 새로 시작했어. 원본은 따로 남겨 뒀어.' : '';
 let asking = null; // 3번 미룬 할 일의 id. 이유를 고르는 중이다.
 const TWO = 2 * 60000;
 
@@ -42,6 +47,15 @@ function notifyCurrent(cur) {
   } else if (!s.nagged && Date.now() - s.at >= 10 * 60000) {
     s.nagged = true;
     window.nudge.notify('아직 시작 안 했어', `${cur.title} — 2분만 해보자`);
+  }
+}
+
+// 시작하고 2분이 지나면 한 번 알린다. 알린 시작 시각을 저장해 두니 앱을 껐다 켜도 빠지거나 겹치지 않는다.
+function notifyTwo() {
+  for (const t of state.tasks) {
+    if (!t.startedAt || t.twoDone || t.done || t.icsKey || t.twoNotified === t.startedAt || Date.now() - t.startedAt < TWO) continue;
+    t.twoNotified = t.startedAt;
+    window.nudge.notify('2분 지났어', '이어서 할래, 여기까지 할래?');
   }
 }
 
@@ -84,6 +98,7 @@ function reschedule() {
 }
 
 function render() {
+  notifyTwo(); // 바로 아래 reschedule()이 저장한다.
   const placed = reschedule();
   const t0 = day(0);
   const todays = state.tasks.filter((t) => t.date === t0);
@@ -170,14 +185,8 @@ const removeGoal = (id) => { state.goals = state.goals.filter((g) => g.id !== id
 const remove = (id) => { state.tasks = state.tasks.filter((t) => t.id !== id); notice = ''; render(); };
 function begin(id) {
   task(id).startedAt = Date.now();
-  // 화면 상태는 startedAt으로 계산하니 앱을 껐다 켜도 안 깨진다. 타이머는 알림용이다.
-  setTimeout(() => {
-    const t = task(id);
-    if (t && t.startedAt && !t.twoDone && !t.done && Date.now() - t.startedAt >= TWO - 1000) {
-      window.nudge.notify('2분 지났어', '이어서 할래, 여기까지 할래?');
-      render();
-    }
-  }, TWO);
+  // 제때 다시 그리는 용도다. 앱을 껐다 켜서 타이머가 사라져도 매분 render가 알린다.
+  setTimeout(render, TWO + 100);
   render();
 }
 
@@ -412,5 +421,9 @@ $('rep-ai').onclick = async () => {
 };
 
 window.nudge.onCapture(() => $('memo').focus()); // Ctrl+Shift+N
-setInterval(render, 60000);
-render();
+// 시계가 늦지 않게 매분 정각에 맞춰 다시 그린다.
+function tick() {
+  setTimeout(tick, 60000 - (Date.now() % 60000));
+  render();
+}
+tick();

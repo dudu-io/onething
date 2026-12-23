@@ -7,13 +7,15 @@ const assert = require('assert');
 const ROOT = path.join(__dirname, '..');
 
 // 매 검사마다 새 앱 상태로 시작한다.
-function boot() {
+function boot({ stored = null, sec = 0 } = {}) {
   const RealDate = Date;
   class FakeDate extends RealDate {
-    constructor(...a) { if (a.length) super(...a); else super(2026, 10, 28, 12, 0); }
-    static now() { return new RealDate(2026, 10, 28, 12, 0).getTime(); }
+    constructor(...a) { if (a.length) super(...a); else super(2026, 10, 28, 12, 0, sec); }
+    static now() { return new RealDate(2026, 10, 28, 12, 0, sec).getTime(); }
   }
   const els = {};
+  const timers = [];
+  const store = stored === null ? {} : { 'nudge.v1': stored };
   // append는 마지막 호출의 자식만 기억한다. 버튼을 찾아 눌러 보려는 용도로 충분하다.
   const el = () => ({
     value: '', textContent: '', style: {},
@@ -32,9 +34,9 @@ function boot() {
     loadKey: async () => '', saveKey: async () => true,
   };
   const ctx = vm.createContext({
-    Date: FakeDate, console, setInterval: () => 0, setTimeout: () => 0,
+    Date: FakeDate, console, setInterval: () => 0, setTimeout: (f, ms) => timers.push(ms),
     document: { getElementById: (id) => (els[id] ||= el()), createElement: el },
-    localStorage: { getItem: () => null, setItem(k, v) { this.last = v; } },
+    localStorage: { getItem: (k) => store[k] ?? null, setItem(k, v) { store[k] = v; this.last = v; } },
     crypto: { randomUUID: () => require('crypto').randomUUID() },
     window: { nudge },
   });
@@ -42,7 +44,7 @@ function boot() {
   const run = (code) => vm.runInContext(code, ctx);
   // vm 안에서 만든 배열은 deepStrictEqual이 거부하니 JSON으로 꺼낸다.
   const plain = (code) => JSON.parse(run(`JSON.stringify(${code})`));
-  return { run, plain, els, nudge };
+  return { run, plain, els, nudge, timers, store };
 }
 
 const ev = (uid, s, e) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:20261128T${s}00\r\nDTEND:20261128T${e}00\r\nSUMMARY:${uid}\r\nEND:VEVENT\r\n`;
@@ -53,6 +55,32 @@ const push = (t, ...tasks) => t.run(`state.tasks.push(...${JSON.stringify(tasks)
 const buttons = (card) => card.kids[card.kids.length - 1].kids.filter((k) => k && k.kids).map((b) => b.kids[0]);
 
 const cases = {
+  '저장 데이터가 깨져도 켜지고 원본을 남긴다'() {
+    const t = boot({ stored: '{"tasks":[{"id"' });
+    assert.deepStrictEqual(t.plain('state.tasks'), []);
+    assert.ok(t.run('notice').includes('읽지 못해서'));
+    assert.strictEqual(t.store['nudge.v1.broken'], '{"tasks":[{"id"');
+    assert.deepStrictEqual(JSON.parse(t.store['nudge.v1']).tasks, []);
+  },
+  '시계는 다음 정각 분에 다시 그린다'() {
+    assert.deepStrictEqual(boot({ sec: 45 }).timers, [15000]);
+    assert.deepStrictEqual(boot().timers, [60000]);
+  },
+  '2분 알림은 다시 켜도 한 번만 온다'() {
+    const at = (min) => new Date(2026, 10, 28, 12, 0).getTime() - min * 60000;
+    const two = (t) => t.nudge.notes.filter(([title]) => title === '2분 지났어').length;
+    const start = (min, extra) => boot({ stored: JSON.stringify({ tasks: [task('a', { startedAt: at(min), ...extra })] }) });
+    const t = start(3); // 꺼져 있는 동안 2분이 지났다
+    assert.strictEqual(two(t), 1);
+    t.run('render()');
+    assert.strictEqual(two(t), 1);
+    assert.strictEqual(two(boot({ stored: t.store['nudge.v1'] })), 0); // 다시 켜도 또 알리지 않는다
+    t.run(`task('a').startedAt = ${at(5)}; render()`); // 새로 시작하면 다시 알린다
+    assert.strictEqual(two(t), 2);
+    assert.strictEqual(two(start(1)), 0);
+    assert.strictEqual(two(start(3, { twoDone: true })), 0);
+    assert.strictEqual(two(start(3, { icsKey: 'k', fixed: '11:50' })), 0);
+  },
   '지난날 끝낸 할 일은 지운다'(t) {
     push(t, task('old', { done: true, date: '2026-11-27' }), task('today', { done: true }), task('late', { date: '2026-11-27' }));
     t.run('render()');
