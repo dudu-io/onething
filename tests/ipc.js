@@ -30,15 +30,17 @@ const calls = [];
 let reply = '[]';
 let ok = true;
 let body = null; // null이면 reply를 감싼 정상 응답
+let notFound = 0; // 앞의 N번 요청은 404(모델 없음)로 답한다
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, opt) => {
   if (String(url).startsWith('http://127.0.0.1')) return realFetch(url, opt); // 캘린더 시험용 로컬 서버
   calls.push({ url, headers: opt.headers, body: JSON.parse(opt.body), signal: opt.signal });
+  if (notFound-- > 0) return { ok: false, status: 404, json: async () => ({}) };
   return { ok, status: 429, json: async () => body || { candidates: [{ content: { parts: [{ text: reply }] } }] } };
 };
 
 (async () => {
-  assert.deepStrictEqual(Object.keys(handlers).sort(), ['hide', 'ics', 'key:load', 'key:save', 'notify', 'plan', 'say']);
+  assert.deepStrictEqual(Object.keys(handlers).sort(), ['hide', 'ics', 'key:load', 'key:save', 'minimize', 'notify', 'plan', 'say']);
 
   // plan: JSON 형식으로 요청하고 결과를 파싱한다. 키는 헤더로만 간다.
   reply = '[{"title":"자소서"}]';
@@ -53,6 +55,13 @@ globalThis.fetch = async (url, opt) => {
   assert.deepStrictEqual(calls[1].body.generationConfig, {});
   assert.strictEqual(calls[1].body.contents[0].parts[0].text.length, 4000);
   assert.ok(!String(calls[1].url).includes('K2'));
+
+  // 첫 모델이 404면 다음 모델로 다시 시도한다
+  reply = '두번째 모델';
+  notFound = 1;
+  const before = calls.length;
+  assert.strictEqual(await handlers.say(null, { prompt: 'x', key: 'K3' }), '두번째 모델');
+  assert.deepStrictEqual(calls.slice(before).map((c) => c.url.match(/models\/([^:]+):/)[1]), ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']);
 
   // 멈춘 요청은 시간 제한으로 끊는다. 안전 필터로 빈 응답이 오면 알아볼 수 있는 에러.
   assert.ok(calls[0].signal instanceof AbortSignal);
@@ -78,6 +87,7 @@ globalThis.fetch = async (url, opt) => {
 
   // hide: 창이 아직 없어도 죽지 않는다
   handlers.hide();
+  handlers.minimize();
 
   // ics: http(s)만 받고, 응답 코드가 나쁘면 에러
   const srv = http.createServer((q, r) => { if (q.url === '/ok') r.end('BEGIN:VCALENDAR'); else { r.statusCode = 404; r.end(); } });

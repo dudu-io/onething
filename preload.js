@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('nudge', {
   saveKey: (key) => ipcRenderer.invoke('key:save', key),
   fetchIcs: (url) => ipcRenderer.invoke('ics', url),
   hide: () => ipcRenderer.send('hide'),
+  minimize: () => ipcRenderer.send('minimize'),
   notify: (title, body) => ipcRenderer.send('notify', { title, body }),
   onCapture: (fn) => ipcRenderer.on('capture', fn),
 });

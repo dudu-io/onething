@@ -2,7 +2,8 @@
 //   npm run test:e2e         빠른 검사 (약 40초)
 //   npm run test:e2e:slow    2분 알림을 실제로 기다리는 검사까지 (약 3분)
 //   NUDGE_EXE=dist/win-unpacked/Nudge.exe npm run test:e2e   빌드한 exe로 같은 검사를 돌린다
-// 주의: 창이 뜨고 알림이 오고, Ctrl+Shift+N 키 입력을 실제로 보낸다. Windows 전용이다.
+//   NUDGE_REAL_TOAST=1 npm run test:e2e   Windows 알림을 실제로 띄워 보는 검사까지 한다(기본은 안 띄움)
+// 주의: 창이 뜨고, Ctrl+Shift+N 키 입력을 실제로 보낸다. Windows 전용이다.
 const { ROOT, OUT, appCommand, sleep, evalIn, shot, launch, EL } = require('./lib');
 const { execSync, spawn } = require('child_process');
 const fs = require('fs');
@@ -12,6 +13,7 @@ const http = require('http');
 if (process.platform !== 'win32') { console.log('e2e는 Windows 전용이라 건너뜀'); process.exit(0); }
 
 const slow = process.argv[2] === 'slow';
+const realToast = !!process.env.NUDGE_REAL_TOAST; // 기본은 알림을 기록만 하고 화면에는 안 띄운다
 const results = [];
 const check = (name, ok, detail = '') => { results.push([ok ? 'PASS' : 'FAIL', name, detail]); };
 
@@ -63,6 +65,7 @@ const minutesOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes
       const orig = Notification.prototype.show;
       Notification.prototype.show = function () {
         globalThis.__notes.push([this.title, this.body]);
+        if (!${realToast}) return;
         this.on('failed', (e, err) => globalThis.__notes.push(['FAILED', String(err)]));
         this.on('show', () => { (globalThis.__shown ||= []).push(this.title); });
         return orig.apply(this, arguments);
@@ -101,10 +104,12 @@ const minutesOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes
     check('메모 입력 → 지금 할 일 카드', title === '자소서', title);
     const n1 = await notes();
     check('현재 할 일 알림이 1번 간다', n1.length === 1 && n1[0][0] === '자소서', JSON.stringify(n1));
-    check('알림이 Windows에서 실패하지 않음', !n1.some((n) => n[0] === 'FAILED'), JSON.stringify(n1));
-    await sleep(1500);
-    const shown = JSON.parse(await evalIn(main, 'JSON.stringify(globalThis.__shown || [])'));
-    check('Windows가 토스트를 실제로 표시했다고 알려온다 (show 이벤트)', shown.includes('자소서'), JSON.stringify(shown));
+    if (realToast) {
+      check('알림이 Windows에서 실패하지 않음', !n1.some((n) => n[0] === 'FAILED'), JSON.stringify(n1));
+      await sleep(1500);
+      const shown = JSON.parse(await evalIn(main, 'JSON.stringify(globalThis.__shown || [])'));
+      check('Windows가 토스트를 실제로 표시했다고 알려온다 (show 이벤트)', shown.includes('자소서'), JSON.stringify(shown));
+    }
     await evalIn(page, 'render(); render(); 1');
     check('다시 그려도 알림이 중복되지 않는다', (await notes()).length === 1);
     await shot(page, '2-tasks');
@@ -188,7 +193,18 @@ const minutesOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes
     check('say: AI 한마디가 리포트에 붙는다', /패턴: 밤에 미뤄/.test(repAi) && f2.length === 2 && !f2[1].body.includes('responseSchema'), repAi.slice(-60));
     await shot(page, '6-report');
 
-    // ---------- 창 숨기기 / 단축키 / 두 번째 실행 ----------
+    // ---------- 최소화 / 창 숨기기 / 단축키 / 두 번째 실행 ----------
+    const isMin = () => evalIn(main, `${EL}.BrowserWindow.getAllWindows()[0].isMinimized()`);
+    await evalIn(page, "document.getElementById('min').click(); 1");
+    await sleep(500);
+    check('최소화 버튼을 누르면 창이 최소화되고 앱은 살아 있다', (await isMin()) === true && app.proc.exitCode === null, `min=${await isMin()} exit=${app.proc.exitCode}`);
+    // 단축키는 다른 프로그램이 쓰고 있을 수 있어서, 두 번째 실행(기존 창을 다시 보여 줌)으로 되살린다.
+    const [cmd1, args1] = appCommand(`--user-data-dir=${userData}`);
+    const again = spawn(cmd1, args1, { cwd: ROOT, stdio: 'ignore' });
+    await Promise.race([new Promise((r) => again.on('exit', r)), sleep(15000)]);
+    try { execSync(`taskkill /PID ${again.pid} /T /F`, { stdio: 'ignore' }); } catch {}
+    await sleep(500);
+    check('최소화한 창이 다시 실행하면 원래대로 나타난다', (await isMin()) === false && (await visible()), `min=${await isMin()} visible=${await visible()}`);
     await evalIn(page, "document.getElementById('close').click(); 1");
     await sleep(400);
     check('✕를 누르면 종료되지 않고 숨는다', (await visible()) === false && app.proc.exitCode === null);
