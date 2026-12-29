@@ -206,7 +206,7 @@ let undo = null;
 function finish(id) {
   const t = task(id);
   const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
-  const snap = { id, t: { ...t }, goal, doneMin: goal && goal.doneMin, history: state.history, log: state.log };
+  const snap = { id, t: { ...t }, goal, doneMin: goal && goal.doneMin, goals: state.goals, history: state.history, log: state.log };
   t.done = true;
   log('done', t);
   // 시작 버튼을 눌렀을 때만 실제 걸린 시간을 기록한다. 켜 둔 채 잊은 경우(8시간 초과)는 버린다.
@@ -225,6 +225,7 @@ function undoFinish() {
   if (!t) return;
   Object.assign(t, u.t);
   if (u.goal) u.goal.doneMin = u.doneMin;
+  state.goals = u.goals; // 다 채운 마감은 syncGoals가 목록에서 뺐다
   state.history = u.history;
   state.log = u.log;
   undo = null;

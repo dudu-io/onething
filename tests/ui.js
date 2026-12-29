@@ -169,6 +169,20 @@ const cases = {
     assert.ok(!t.run('undo && notice === undo.text'));
   },
 
+  async '마감의 마지막 몫을 되돌리면 마감도 돌아온다'(t) {
+    const goal = (id, totalMin) => ({ id, title: id, due: '2026-11-28', totalMin, doneMin: 0 });
+    t.run(`state.goals.push(...${JSON.stringify([goal('g1', 60), goal('g2', 120)])}); render()`);
+    const chunk = () => t.run("(state.tasks.find((x) => x.goalId === 'g1' && !x.done) || {}).id");
+    const id = chunk();
+    const before = t.plain('state.goals');
+
+    t.run(`finish('${id}')`); // 다 채운 마감은 목록에서 빠진다
+    assert.deepStrictEqual(t.plain('state.goals.map((g) => g.id)'), ['g2']);
+    t.run('undoFinish()');
+    assert.deepStrictEqual(t.plain('state.goals'), before);
+    assert.strictEqual(chunk(), id);
+  },
+
   async '컨디션을 바꿔도 되돌릴 수 있다 (남은 600분)'(t) {
     for (let i = 0; i < 11; i++) push(t, task('e' + i, { min: 60 }));
     const today = () => t.plain("state.tasks.filter((x) => x.date === day(0)).length");
