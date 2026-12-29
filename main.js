@@ -1,5 +1,6 @@
-const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, globalShortcut, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, globalShortcut, nativeImage, safeStorage } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']; // 앞에서부터 시도
@@ -30,23 +31,41 @@ const SCHEMA = {
 // 렌더러는 CORS 때문에 직접 못 부르므로 메인에서 호출한다. 검증은 렌더러(normalize)가 한다.
 async function gemini(key, text, generationConfig) {
   // 모델은 구글이 거두거나, 새 계정에는 열어 주지 않기도 한다(404). 그러면 다음 모델로 넘어간다.
+  const signal = AbortSignal.timeout(20000); // 멈추면 렌더러가 규칙형으로 넘어가도록 끊는다. 두 모델을 합쳐 20초다.
   let res;
   for (const model of MODELS) {
     res = await fetch(`${GEMINI}/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig }),
+      signal,
     });
     if (res.status !== 404) break;
   }
   if (!res.ok) throw new Error(`Gemini ${res.status}`);
   const json = await res.json();
-  return json.candidates[0].content.parts[0].text;
+  // 안전 필터에 걸리면 candidates가 비어 온다.
+  const out = json.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (typeof out !== 'string') throw new Error(`Gemini 응답 없음${json.promptFeedback?.blockReason ? ` (${json.promptFeedback.blockReason})` : ''}`);
+  return out;
 }
 ipcMain.handle('plan', async (_e, { text, key }) =>
   JSON.parse(await gemini(key, PROMPT(text), { responseMimeType: 'application/json', responseSchema: SCHEMA })));
 // 리포트 한마디처럼 자유 문장이 필요할 때.
 ipcMain.handle('say', (_e, { prompt, key }) => gemini(key, String(prompt).slice(0, 4000), {}));
+
+// API 키는 localStorage 대신 OS 암호화(Windows는 DPAPI)로 userData에 둔다.
+const keyFile = () => path.join(app.getPath('userData'), 'gemini.key');
+ipcMain.handle('key:load', () => {
+  try { return safeStorage.decryptString(fs.readFileSync(keyFile())); } catch { return ''; }
+});
+ipcMain.handle('key:save', (_e, key) => {
+  const k = String(key || '').trim();
+  if (!k) { fs.rmSync(keyFile(), { force: true }); return true; }
+  if (!safeStorage.isEncryptionAvailable()) return false;
+  fs.writeFileSync(keyFile(), safeStorage.encryptString(k));
+  return true;
+});
 
 // 구글 캘린더의 "비공개 iCal 주소"를 읽는다. 렌더러는 CSP/CORS로 못 부르니 메인에서 받는다.
 ipcMain.handle('ics', async (_e, url) => {

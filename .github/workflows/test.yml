@@ -1,0 +1,17 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # npm test는 가짜 electron으로 돌아서 설치가 필요 없다. e2e는 실제 Electron·Windows가 필요해서 뺀다.
+      - run: npm test
