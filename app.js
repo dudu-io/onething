@@ -91,7 +91,7 @@ function reschedule() {
   const { placed, moved } = layout(state.tasks.filter((t) => t.date === t0), nowMin(), ENERGY[energy()]);
   if (moved.length) {
     moved.forEach((t) => { t.date = day(1); t.bumped = t0; });
-    notice = `오늘 현실적으로 가능한 건 ${placed.length}개야. 나머지 ${moved.length}개는 내일로 옮겼어.`;
+    if (!canUndo()) notice = `오늘 현실적으로 가능한 건 ${placed.length}개야. 나머지 ${moved.length}개는 내일로 옮겼어.`;
   }
   save();
   return placed;
@@ -123,7 +123,7 @@ function render() {
   if (cur) main.append(nowCard(cur));
   else if (todays.length) main.append(h('div', { className: 'now' }, h('div', { className: 'title' }, '오늘 할 건 다 했어')));
 
-  if (notice) main.append(h('div', { className: 'note' }, notice, undo && notice === undo.text ? h('button', { className: 'undo', onclick: undoFinish }, '되돌리기') : ''));
+  if (notice) main.append(h('div', { className: 'note' }, notice, canUndo() ? h('button', { className: 'undo', onclick: undoFinish }, '되돌리기') : ''));
 
   const rest = placed.slice(1);
   if (rest.length) {
@@ -203,6 +203,7 @@ function stopHere(id) {
 
 // 잘못 눌러 "했어"로 넘긴 걸 되돌리려고, 누르기 직전 상태를 들고 있는다. 알림 문구가 그대로인 동안만 버튼이 보인다.
 let undo = null;
+const canUndo = () => undo && notice === undo.text;
 function finish(id) {
   const t = task(id);
   const goal = t.goalId && state.goals.find((g) => g.id === t.goalId);
@@ -272,11 +273,18 @@ async function fix(c, reason) {
   render();
 }
 
+// 쓸 만한 할 일이 하나도 없으면 실패로 친다. 부른 쪽이 규칙형으로 넘어가서 적은 게 사라지지 않는다.
+async function plan(text) {
+  if (!state.key) throw new Error('no key');
+  const items = (await window.nudge.plan(text, state.key)).map(normalize).filter(Boolean);
+  if (!items.length) throw new Error('할 일을 못 찾음');
+  return items;
+}
+
 async function split(t) {
   let steps;
   try {
-    if (!state.key) throw new Error('no key');
-    steps = await window.nudge.plan(`"${t.title}"을(를) 5~25분짜리 작은 단계 3~4개로 쪼개서 각각 할 일로 뽑아줘. fixed는 빈 문자열로 둬.`, state.key);
+    steps = await plan(`"${t.title}"을(를) 5~25분짜리 작은 단계 3~4개로 쪼개서 각각 할 일로 뽑아줘. fixed는 빈 문자열로 둬.`);
   } catch (e) {
     steps = [
       { title: `${t.title}: 자료 열고 훑기`, min: 5, first: '관련 파일부터 열기' },
@@ -306,9 +314,8 @@ async function add() {
   $('go').disabled = true;
   let items;
   try {
-    if (!state.key) throw new Error('no key');
-    status.textContent = '짜는 중…';
-    items = await window.nudge.plan(text, state.key);
+    if (state.key) status.textContent = '짜는 중…';
+    items = await plan(text);
     status.textContent = '';
   } catch (e) {
     items = parseRules(text);

@@ -183,6 +183,39 @@ const cases = {
     assert.strictEqual(chunk(), id);
   },
 
+  async '할 일이 넘쳐 내일로 옮겨도 되돌리기 버튼이 보인다'(t) {
+    for (let i = 0; i < 12; i++) push(t, task('e' + i, { min: 60 }));
+    t.run("render(); finish('e0')");
+    assert.ok(t.run("state.tasks.some((x) => x.date === day(1))"));
+    assert.ok(t.run('undo && notice === undo.text'), t.run('notice'));
+    t.run('undoFinish()');
+    assert.strictEqual(t.run("task('e0').done"), false);
+    assert.ok(t.run('notice').includes('내일로 옮겼어')); // 되돌리기가 끝나면 다시 알려준다
+  },
+
+  async '제미나이가 빈 목록을 줘도 할 일과 메모가 사라지지 않는다'(t) {
+    t.run("state.key = 'K'");
+    for (const bad of [[], [{ title: ' ' }], [null], {}]) {
+      t.nudge.plan = async () => bad;
+      t.run('state.tasks = []');
+      push(t, task('큰 일'));
+      await t.run("fix(task('큰 일'), 'vague')");
+      assert.strictEqual(t.run('state.tasks.length'), 3);
+      assert.ok(t.run("state.tasks.every((x) => x.title.startsWith('큰 일: '))"));
+
+      t.run("state.tasks = []; $('memo').value = '자소서'");
+      await t.run('add()');
+      assert.deepStrictEqual(t.plain('state.tasks.map((x) => x.title)'), ['자소서']);
+    }
+  },
+
+  async '시작한 일은 다른 할 일이 생겨도 지금 할 일로 남는다'(t) {
+    push(t, task('W', { min: 60 }));
+    t.run("render(); begin('W')");
+    push(t, task('짧고 중요', { min: 5, prio: 3 }));
+    assert.strictEqual(t.run('reschedule()[0].id'), 'W');
+  },
+
   async '컨디션을 바꿔도 되돌릴 수 있다 (남은 600분)'(t) {
     for (let i = 0; i < 11; i++) push(t, task('e' + i, { min: 60 }));
     const today = () => t.plain("state.tasks.filter((x) => x.date === day(0)).length");

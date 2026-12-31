@@ -12,7 +12,7 @@ const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 
 // shortcut: 오전/오후 표시 없이 1~7시는 오후로 간주, 날짜·요일 표현은 못 읽음, 필요해지면 규칙 추가.
 function parseRules(text) {
   return text.split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean).map((s) => {
-    const m = s.match(/(오전|오후)?\s*(\d{1,2})(?::(\d{2})|시(?:\s*(반|\d{1,2})\s*분?)?)/);
+    const m = s.match(/(오전|오후)?\s*(\d{1,2})(?::(\d{2})|시(?!간)(?:\s*(반|\d{1,2})\s*분?)?)/);
     let fixed = '';
     let title = s;
     if (m) {
@@ -48,10 +48,17 @@ function layout(tasks, now, buffer = BUFFER) {
   const todo = tasks.filter((t) => !t.done);
   // 지나간 고정 일정은 일반 할 일처럼 다시 배치한다. 단, 이미 시작한 캘린더 일정은 끝날 때까지 그 시간을 막는다.
   const live = (t) => t.icsKey && toMin(t.fixed) < start && toMin(t.fixed) + t.min > start;
-  const isFixed = (t) => t.fixed && ((toMin(t.fixed) >= start && toMin(t.fixed) < DAY_END) || live(t));
+  // 시작한 일은 지금 자리에 붙들어 둔다. 캘린더 일정은 시작했어도 제 시각에 둔다.
+  const started = (t) => t.startedAt && !t.icsKey;
+  const isFixed = (t) => !started(t) && t.fixed && ((toMin(t.fixed) >= start && toMin(t.fixed) < DAY_END) || live(t));
 
-  const busy = todo.filter(isFixed)
-    .map((t) => [toMin(t.fixed), toMin(t.fixed) + t.min])
+  // 정렬이 순서를 지키므로, 시각이 같으면 고정 일정이 먼저 온다(제때 알림이 가도록).
+  const pinned = [
+    ...todo.filter(isFixed).map((t) => ({ ...t, start: toMin(t.fixed) })),
+    ...todo.filter(started).sort((a, b) => b.startedAt - a.startedAt).map((t) => ({ ...t, start })),
+  ];
+  const busy = pinned
+    .map((t) => [t.start, t.start + t.min])
     .sort((a, b) => a[0] - b[0]);
   const free = [];
   let cur = start;
@@ -62,9 +69,9 @@ function layout(tasks, now, buffer = BUFFER) {
   if (cur < DAY_END) free.push([cur, DAY_END]);
 
   let budget = Math.floor(free.reduce((a, [s, e]) => a + e - s, 0) * buffer);
-  const placed = todo.filter(isFixed).map((t) => ({ ...t, start: toMin(t.fixed) }));
+  const placed = [...pinned];
   const moved = [];
-  const rest = todo.filter((t) => !isFixed(t)).sort((a, b) => b.prio - a.prio || a.min - b.min);
+  const rest = todo.filter((t) => !isFixed(t) && !started(t)).sort((a, b) => b.prio - a.prio || a.min - b.min);
   for (const t of rest) {
     const slot = budget >= t.min && free.find(([s, e]) => e - s >= t.min);
     if (!slot) { moved.push(t); continue; }
