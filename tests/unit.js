@@ -108,4 +108,23 @@ assert.deepStrictEqual(rep.titles, [['자소서', 2]]);
 const none = weekReport([L('done', '2026-11-28', 9), L('done', '2026-11-28', 15)], '2026-11-28');
 assert.deepStrictEqual([none.doneHour, none.skipHour, none.reasons.length, none.titles.length], [null, null, 0, 0]);
 
+// "3시간"은 시각이 아니라 길이다
+assert.deepStrictEqual(parseRules('3시간 공부, 2시간 회의 4시').map((t) => [t.title, t.fixed]), [['3시간 공부', ''], ['2시간 회의', '16:00']]);
+
+// 시작한 일은 시간이 모자라거나 하루가 끝나도 밀리지 않고, 다른 일은 그 뒤에 온다
+{
+  const w = { id: 'w', min: 40, prio: 1, fixed: '', startedAt: 1 };
+  const ids = (tasks, now) => layout(tasks, now).placed.map((t) => t.id);
+  assert.deepStrictEqual(ids([w], 21 * 60 + 40), ['w']);
+  assert.deepStrictEqual(ids([w], 22 * 60 + 30), ['w']);
+  const { placed } = layout([{ id: 'n', min: 5, prio: 3, fixed: '' }, w], 720);
+  assert.deepStrictEqual(placed.map((t) => [t.id, t.start]), [['w', 720], ['n', 760]]);
+  // 고정 시각이 된 일은 알림이 가도록 그때만 앞에 온다
+  const fx = { id: 'f', min: 30, prio: 2, fixed: '12:30' };
+  assert.deepStrictEqual(ids([w, fx], 740), ['w', 'f']);
+  assert.deepStrictEqual(ids([w, fx], 750), ['f', 'w']);
+  // 둘 다 시작했으면 나중에 시작한 일이 먼저다
+  assert.deepStrictEqual(ids([w, { ...fx, startedAt: 2 }], 750), ['f', 'w']);
+}
+
 console.log('ok');
